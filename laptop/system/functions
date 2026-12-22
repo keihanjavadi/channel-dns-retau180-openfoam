@@ -1,0 +1,43 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  OpenFOAM 14 | smooth channel, Re_tau = 180 (DNS benchmark)
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      functions;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// Statistics start at t = 400 (after the initial transient).
+#includeFunc fieldAverage(U, p, prime2Mean = yes, timeStart = 400)
+
+// Profiles averaged over x and z, folded about the centreline
+#includeFunc graphLayerAverage
+(
+    name = layerAverage,
+    patches = (bottomWall),
+    axis = y,
+    symmetric = yes,
+    timeStart = 400,
+    UMean,
+    UPrime2Mean,
+    pPrime2Mean
+);
+
+// Wall shear stress on both walls, recomputed every time step and area-averaged
+// (written to postProcessing/tauBottom and tauTop)
+wallShearStress
+{
+    type            wallShearStress;
+    libs            ("libfieldFunctionObjects.so");
+    patches         (bottomWall topWall);
+    executeControl  timeStep;
+    writeControl    writeTime;
+}
+
+#includeFunc patchAverage(name = tauBottom, patch = bottomWall, field = wallShearStress)
+#includeFunc patchAverage(name = tauTop, patch = topWall, field = wallShearStress)
+
+// ************************************************************************* //

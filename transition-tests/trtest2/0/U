@@ -1,0 +1,79 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  OpenFOAM 14 | smooth channel, Re_tau = 180 (DNS benchmark)
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       volVectorField;
+    location    "0";
+    object      U;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [velocity];
+
+internalField
+{
+    // v2 (20 Dec 2026): laminar profile plus strong, domain-periodic random
+    // Fourier modes in all three components (rms about 0.15 Ub at the centre),
+    // vanishing at the walls. The v1 perturbation (de Villiers-type streaks and
+    // cell-scale noise) decayed and the flow stayed laminar at Re_b 5600.
+    type        coded;
+
+    codeInclude
+    #{
+        #include "randomGenerator.H"
+    #};
+
+    evaluate
+    #{
+        const scalar pi = constant::mathematical::pi;
+        const scalar Lx = 2*pi, Lz = pi, A = 0.3;
+        const label M = 4, N = 6;
+        randomGenerator rnd(1234);
+        List<scalar> au(M*N), av(M*N), aw(M*N), pu(M*N), pv(M*N), pw(M*N);
+        forAll(au, k)
+        {
+            au[k] = rnd.scalar01() - 0.5;  av[k] = rnd.scalar01() - 0.5;
+            aw[k] = rnd.scalar01() - 0.5;
+            pu[k] = 2*pi*rnd.scalar01();   pv[k] = 2*pi*rnd.scalar01();
+            pw[k] = 2*pi*rnd.scalar01();
+        }
+        const scalar norm = A*2/Foam::sqrt(scalar(M*N));
+        forAll(C, i)
+        {
+            const scalar x = C[i].x(), y = C[i].y(), z = C[i].z();
+            const scalar g = y*(2 - y);
+            scalar up = 0, vp = 0, wp = 0;
+            for (label m = 0; m < M; m++)
+            {
+                for (label n = 0; n < N; n++)
+                {
+                    const label k = m*N + n;
+                    const scalar ph = 2*pi*(m*x/Lx + (n + 1)*z/Lz);
+                    up += au[k]*Foam::cos(ph + pu[k]);
+                    vp += av[k]*Foam::cos(ph + pv[k]);
+                    wp += aw[k]*Foam::cos(ph + pw[k]);
+                }
+            }
+            const scalar u = 1.5*(1 - sqr(y - 1)) + norm*g*up;
+            field[i] = vector(u, norm*sqr(g)*vp, norm*g*wp);
+        }
+    #};
+}
+
+boundaryField
+{
+    bottomWall    { type noSlip; }
+    topWall       { type noSlip; }
+    sides1_half0  { type cyclic; }
+    sides1_half1  { type cyclic; }
+    sides2_half0  { type cyclic; }
+    sides2_half1  { type cyclic; }
+    inout1_half0  { type cyclic; }
+    inout1_half1  { type cyclic; }
+    inout2_half0  { type cyclic; }
+    inout2_half1  { type cyclic; }
+}
+
+// ************************************************************************* //

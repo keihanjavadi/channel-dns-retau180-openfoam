@@ -1,0 +1,16 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  OpenFOAM 14 | smooth channel, Re_tau = 180 (DNS benchmark)
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      physicalProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+viscosityModel  constant;
+nu              0.0003571428571;    // Re_b = Ub*2h/nu = 5600, gives Re_tau ~ 180
+
+// ************************************************************************* //

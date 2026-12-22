@@ -1,0 +1,21 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  OpenFOAM 14 | smooth channel, Re_tau = 180 (DNS benchmark)
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvConstraints;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// Constant flow rate: pressure gradient adjusts so the bulk velocity stays 1.
+momentumForce
+{
+    type            meanVelocityForce;
+    cellZone        all;
+    Ubar            (1 0 0);
+}
+
+// ************************************************************************* //

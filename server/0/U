@@ -1,0 +1,62 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  OpenFOAM 14 | smooth channel, Re_tau = 180 (DNS benchmark)
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       volVectorField;
+    location    "0";
+    object      U;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [velocity];
+
+internalField
+{
+    // Laminar profile with bulk velocity 1, plus near-wall streaks, spanwise
+    // perturbations and small random noise to trigger transition
+    // (perturbation shape after de Villiers 2006, OpenFOAM perturbU).
+    type        coded;
+
+    codeInclude
+    #{
+        #include "randomGenerator.H"
+    #};
+
+    evaluate
+    #{
+        const scalar pi = constant::mathematical::pi;
+        const scalar Retau = 180, utau = 0.0643;
+        const scalar duplus = 0.25/utau, betaPlus = 2*pi/200, alphaPlus = 2*pi/500;
+        const scalar sigma = 0.00055, epsilon = 1.0/200;
+        randomGenerator rnd(1234);
+        forAll(C, i)
+        {
+            const scalar x = C[i].x(), y = C[i].y(), z = C[i].z();
+            const scalar yw = min(y, 2 - y);
+            const scalar yp = yw*Retau, xp = x*Retau, zp = z*Retau;
+            scalar u = 1.5*(1 - sqr(y - 1));
+            u += (utau*duplus/2)*cos(betaPlus*zp)*(yp/30)*exp(-sigma*sqr(yp) + 0.5);
+            const scalar w = utau*epsilon*Retau/10*sin(alphaPlus*xp)*(yp/30)*exp(-sigma*sqr(yp));
+            const vector n(rnd.scalar01() - 0.5, rnd.scalar01() - 0.5, rnd.scalar01() - 0.5);
+            field[i] = vector(u, 0, w) + 0.05*yw*(2 - yw)*n;
+        }
+    #};
+}
+
+boundaryField
+{
+    bottomWall    { type noSlip; }
+    topWall       { type noSlip; }
+    sides1_half0  { type cyclic; }
+    sides1_half1  { type cyclic; }
+    sides2_half0  { type cyclic; }
+    sides2_half1  { type cyclic; }
+    inout1_half0  { type cyclic; }
+    inout1_half1  { type cyclic; }
+    inout2_half0  { type cyclic; }
+    inout2_half1  { type cyclic; }
+}
+
+// ************************************************************************* //

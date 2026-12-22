@@ -1,0 +1,43 @@
+#!/bin/bash
+# Smooth channel at Re_tau ~ 180, OpenFOAM 14.  Usage: ./Allrun [ncores]
+# First call builds the mesh, splits it into ncores pieces and starts the run.
+# Calling it again after an interruption continues from the latest saved time,
+# but only if the earlier split finished and used the same number of cores;
+# otherwise the split is redone from scratch. Messages also go to log.Allrun.
+cd "${0%/*}" || exit 1
+N=${1:-4}
+exec > >(tee -a log.Allrun) 2>&1
+echo "== $(date '+%F %T')  Allrun $N on $(hostname), $(nproc) CPUs visible"
+command -v foamRun >/dev/null || { echo "OpenFOAM is not loaded: run 'source /opt/openfoam14/etc/bashrc' first"; exit 1; }
+
+if [ ! -f constant/polyMesh/owner ]; then
+    echo "Building mesh (blockMesh, checkMesh)"
+    blockMesh > log.blockMesh 2>&1 || { echo "blockMesh failed, see log.blockMesh"; exit 1; }
+    checkMesh > log.checkMesh 2>&1
+fi
+
+if [ "$N" -gt 1 ]; then
+    if [ -f processor0/.decomposed ] && [ "$(cat processor0/.decomposed)" = "$N" ]; then
+        echo "Continuing from the latest saved time on $N cores"
+    else
+        if [ -f processor0/.decomposed ] && ls processor0 | grep -qvE "^(0|constant)$"; then
+            echo "This run already has results on $(cat processor0/.decomposed) cores. Use ./Allrun $(cat processor0/.decomposed),"
+            echo "or delete them first with: rm -rf processor* log.* postProcessing"
+            exit 1
+        fi
+        [ -d processor0 ] && echo "Earlier split is incomplete or for another core count: redoing it"
+        rm -rf processor* log.foamRun postProcessing
+        sed -i "s/^numberOfSubdomains.*/numberOfSubdomains  $N;   \/\/ set by Allrun/" system/decomposeParDict
+        echo "Splitting mesh into $N pieces (decomposePar)"
+        decomposePar -force > log.decomposePar 2>&1 || { echo "decomposePar failed, see log.decomposePar"; exit 1; }
+        echo "$N" > processor0/.decomposed
+    fi
+    echo "Solver started; follow it with: tail -F log.foamRun"
+    mpirun -np $N foamRun -parallel >> log.foamRun 2>&1
+else
+    echo "Solver started on 1 core; follow it with: tail -F log.foamRun"
+    foamRun >> log.foamRun 2>&1
+fi
+status=$?
+echo "== $(date '+%F %T')  solver exited with code $status"
+exit $status
